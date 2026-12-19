@@ -1,18 +1,46 @@
-export { c as createExpect, a as expect, i as inject, v as vi, b as vitest } from './chunks/vi.bdSIJ99Y.js';
-export { b as bench } from './chunks/benchmark.CYdenmiT.js';
-export { a as assertType } from './chunks/index.CdQS2e2Q.js';
-export { expectTypeOf } from 'expect-type';
-export { afterAll, afterEach, beforeAll, beforeEach, describe, it, onTestFailed, onTestFinished, suite, test } from '@vitest/runner';
-import * as chai from 'chai';
-export { chai };
-export { assert, should } from 'chai';
-import '@vitest/expect';
-import '@vitest/runner/utils';
-import './chunks/utils.XdZDrNZV.js';
-import '@vitest/utils';
-import './chunks/_commonjsHelpers.BFTU3MAI.js';
-import '@vitest/snapshot';
-import '@vitest/utils/error';
-import '@vitest/spy';
-import '@vitest/utils/source-map';
-import './chunks/date.Bq6ZW5rf.js';
+
+// v8 builtin format stack trace
+// for when there was no previous prepareStackTrace function to call
+var FormatStackTrace = require('./formatstack');
+
+// some notes on the behavior below:
+// because the 'stack' member is a one shot access variable (the raw stack is
+// formatted on accessing it)
+// we try to avoid modifying what the user would have wanted
+// thus we use the previous value for prepareStackTrace
+//
+// The reason we store the callsite variable is because prepareStackTrace
+// will not be called again once it has been called for a given error object
+// but we want to support getting the stack out of the error multiple times (cause why not)
+module.exports = function(err) {
+
+    // save original stacktrace
+    var save = Error.prepareStackTrace;
+
+    // replace capture with our function
+    Error.prepareStackTrace =  function(err, trace) {
+
+        // cache stack frames so we don't have to get them again
+        // use a non-enumerable property
+        Object.defineProperty(err, '_sb_callsites', {
+            value: trace
+        });
+
+        return (save || FormatStackTrace)(err, trace);
+    };
+
+    // force capture of the stack frames
+    err.stack;
+
+    // someone already asked for the stack so we can't do this trick
+    // TODO fallback to string parsing?
+    if (!err._sb_callsites) {
+        return [];
+    }
+
+    // return original capture function
+    Error.prepareStackTrace = save;
+
+    return err._sb_callsites;
+};
+
